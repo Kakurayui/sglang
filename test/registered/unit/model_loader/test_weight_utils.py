@@ -41,6 +41,39 @@ def _touch(folder, name):
     return path
 
 
+class TestKVCacheScalesLoader(CustomTestCase):
+    def _load_scales(self, scale):
+        params = {
+            "model_type": "qwen2",
+            "kv_cache": {
+                "dtype": "float8_e4m3fn",
+                "scaling_factor": {
+                    "0": {"0": 0.5, "1": 1.0},
+                    "1": {"0": 0.125, "1": scale},
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "scales.json")
+            with open(path, "w") as f:
+                json.dump(params, f)
+            return dict(
+                weight_utils.kv_cache_scales_loader(
+                    path, tp_rank=1, tp_size=2, num_hidden_layers=2, model_type="qwen2"
+                )
+            )
+
+    def test_loads_scale_for_requested_rank(self):
+        self.assertEqual(self._load_scales(0.25), {0: 0.125, 1: 0.25})
+
+    def test_invalid_scale_uses_existing_fallback(self):
+        for scale in (0.0, -1.0, float("nan"), float("inf"), float("-inf")):
+            with self.subTest(scale=scale):
+                with self.assertLogs(weight_utils.logger, level="WARNING") as logs:
+                    self.assertEqual(self._load_scales(scale), {})
+                self.assertIn("Defaulting to KV cache scaling factors", logs.output[-1])
+
+
 class TestFilterSafetensorsFilesByWeightName(CustomTestCase):
     def test_keeps_mixed_shards_and_preserves_order_and_values(self):
         with tempfile.TemporaryDirectory() as folder:

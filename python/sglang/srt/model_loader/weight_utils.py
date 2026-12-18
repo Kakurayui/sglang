@@ -21,6 +21,7 @@ import threading
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
+    Annotated,
     Callable,
     Dict,
     Generator,
@@ -44,7 +45,7 @@ from huggingface_hub import (
     try_to_load_from_cache,
 )
 from huggingface_hub.errors import HfHubHTTPError
-from pydantic import BaseModel, ConfigDict, ValidationInfo, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
 from tqdm.auto import tqdm
 
 from sglang.srt.beam_search.trie_config import TRIE_OUTPUT_HEAD_FILENAME
@@ -2220,7 +2221,9 @@ class KVCacheQuantSchema(BaseModel):
     # layer indices to their per-tensor KV cache scaling factor.
     # TODO: Consider pulling this and its validation methods out into its
     # own schema class (tricky as its members are variable)
-    scaling_factor: Dict[int, Dict[int, float]]
+    scaling_factor: Dict[
+        int, Dict[int, Annotated[float, Field(gt=0, allow_inf_nan=False)]]
+    ]
 
     @model_validator(mode="after")
     def check_is_fp8(self) -> "KVCacheQuantSchema":
